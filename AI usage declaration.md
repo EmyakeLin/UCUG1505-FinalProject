@@ -346,3 +346,145 @@
 
 - 按用户要求使用 OpenAI Codex 新增根目录 `README.md`。根据项目说明、用户确认的叙事和现有原型源码，整理项目理念、叙事、当前玩法与离线运行方法，并标明仍属后续设计的机制。
 - 在临时目录执行 README 中的 Node.js 打包命令，两份生成页面均与仓库现有成品的 SHA-256 一致。本次未修改原型代码、成品页面或 design diary。
+
+### 2026-11-24：复制 Prototype A 至 Prototype B
+
+- 按用户要求将 `prototype_a/` 完整复制至 `prototype_b/`，作为 Prototype B 的起点。
+- 核对文件数量（248 个文件）、总字节数（354,376,125 字节）以及 `living-world.html`、`world/world.js` 的文件哈希，均与 `prototype_a` 一致。
+- 本次未修改 `prototype_a` 或 `prototype_b` 内的游戏源码、未运行浏览器或测试，未读取或修改 `design_diary` 内的内容；向用户提供关于脱离卡片交互与场内状态可读性的设计建议。
+
+### 2026-11-24：Prototype B 场内可读性（脱离卡片表达小球状态与环境变化）
+
+- 按用户要求先实现第二部分（脱离数值与文字卡片，也能通过场内画面与声音读懂小球和世界状态），所有修改仅在 `prototype_b/` 内进行，未修改 `prototype_a/` 或任何 `design_diary/` 文件。
+- 新增 `prototype_b/world/readability-rules.mjs` 与 `prototype_b/world/readability-rules.test.mjs`：提供纯数据映射规则 `creatureAppearance`（能量活力与低能闪烁、疲劳困倦与眼睑下垂、饱腹圆润度与饥饿发抖、情绪眉形与脸颊红晕、受惊/不安颤动）、`creatureCueIcon`（无文字意图图标优先级）、`comaUrgency` 与 `environmentCues`。
+- 新增 `prototype_b/world/creature-cues.js`：为每只小球附加独立 3D 眉毛、动态透明脸颊、地面状态环（昏迷霜冻/救援脉冲、低能量琥珀闪烁、亲密同伴淡粉光晕），扩充 `chatCanvas` 为 7 类无文字图标气泡（`chat`、`alert`、`energy`、`food`、`sleep`、`curious`、`work`），并加入「先转向凝视停顿再迈步」的反应节奏。
+- 新增 `prototype_b/world/world-atmosphere.js`：加入随入冬和黑夜推进的地面边缘霜冻着色与飘雪粒子、高危险/入冬时自动亮起的阳光中心庇护暖环、空食盆地面提示环，以及基于 Web Audio API 的零外链轻柔合成音效（含 `#sound-toggle` 静音开关）。
+- 修改 `prototype_b/world/world.js`、`prototype_b/world/index.template.html`、`prototype_b/world/build.mjs`：接入上述模块并将 `SAVE_KEY` 改为 `ucug1505-prototype-b-v1` 以与 Prototype A 存档隔离。
+- 2026-11-24 后续修订：按用户反馈移除 3D 眉毛与平时压低眼睑的眯眼逻辑，恢复小球原版的豆豆眼、常驻柔嫩腮红和粉彩明度（`vitality` 下限提至 `0.86`），受惊时改为短暂圆睁眼神与轻柔晃动；更新 `readability-rules.mjs`、`readability-rules.test.mjs`、`creature-cues.js` 与 `world.js`。
+- 验证：执行 `node --test prototype_b/world/*.test.mjs`，19 项测试全部通过；执行 `node --check` 检查修改脚本语法通过；执行 `node prototype_b/world/build.mjs` 重新生成 `prototype_b/living-world.html` 与 `prototype_b/life-analysis.html`。尚未在浏览器中实机运行 WebGL 渲染或人工听测音效，视觉与音频体验仍需实机打开验证。
+
+### 2026-11-24：Prototype B 无卡片实体交互（画布直投 + 桌面摄像头标定 + 实时麦克风）
+
+- 按用户确认的方案，在 `prototype_b/` 内实现第一部分（脱离 HUD 卡片和建造目录进行世界交互，同时兼容接摄像头与无摄像头场景），未修改 `prototype_a/` 或任何 `design_diary/` 文件。
+- 新增 `prototype_b/world/homography.mjs` 与 `homography.test.mjs`：提供 4 点平面单应性矩阵求解 `solveHomography`、`applyHomography`、俯视归一化坐标到世界边界映射 `rectifiedToWorld`，以及基于剪影尺寸、长宽比与平均颜色的黑箱候选设施排序 `classifySilhouette`。
+- 新增 `prototype_b/world/tangible-input.js`：管理来自画布鼠标/触控直接拖拽或摄像头前景块的实时剪影；通过 `transientColliders` 实时注入物理碰撞与导航绕行，静止 3 秒时地面显示环形蓄能光环，蓄满后经现有 `inspectDraft` 安全校验落成建筑并播放脉冲环（摄像头物体固化后原地锁定防重复生成，直到移走）。
+- 新增 `prototype_b/world/tangible-camera.js`：接入 `getUserMedia` 视频流与设备切换、4 角透视点击标定（保存于 `localStorage`）、空桌面基准帧采集及最大连通前景区域分割与实时掩膜预览。
+- 新增 `prototype_b/world/mic-atmosphere.js`，扩展 `world-atmosphere.js` 与 `creature-cues.js`：接入实时麦克风音场（轻柔声音扩大阳光中心庇护暖环并提升安心舒适度；突发大声/拍手触发惊吓涟漪与小球四散反应），增加落成与放置音效，新增附近空闲小球看见新剪影时转头并冒出 `?` 气泡的 `noticePoint`。
+- 新增 `prototype_b/world/serve.mjs`：零依赖本地 HTTP 服务脚本，方便在 `localhost` 下通过 Chrome/Edge 正常授权摄像头与麦克风权限。
+- 修改 `prototype_b/world/index.template.html`、`hud.css`、`world.js`、`build.mjs`：默认开启纯净展示态（隐藏原有卡片与按钮，右上角保留「声音 (A) / 桌面 (C) / 面板 (H)」极简入口，支持 `?hud=1` 直接展开面板）。
+- 验证：执行 `node --test prototype_b/world/*.test.mjs`，22 项测试全部通过（含新增 3 项单应性与剪影分类测试及全部原有回归）；执行 `node --check` 检查 8 个相关脚本语法通过；执行 `node prototype_b/world/build.mjs` 重新打包 `prototype_b/living-world.html`（31,649,437 字节）与 `prototype_b/life-analysis.html`（50,975 字节）。摄像头实拍、麦克风收音及浏览器 WebGL 画面仍需在实机上打开页面验收。
+
+### 2026-11-24：局域网手机摄像头单 HTML 推流工具
+
+- 按用户紧急需求搭建局域网手机摄像头到电脑视频输入工具，并读取 `ipconfig` 获取当前无线局域网 IP（`10.4.159.144`），未修改 `prototype_a/` 或任何 `design_diary/` 文件。
+- 新增 `prototype_b/phone-cam.html`：独立单文件手机端页面，调用后置/前置摄像头将 `320×240` JPEG 连续推流至 `/api/frame`（附带非 HTTPS 提示及 `<input type="file" capture>` 拍照单帧备用）。
+- 修改 `prototype_b/world/serve.mjs`：升级为同步监听局域网 HTTP（4173 端口供电脑打开世界）与自签名 HTTPS（4174 端口供手机浏览器安全调用 `getUserMedia`）的服务，使用纯 Node.js `node:crypto` 生成含局域网 IP SAN 的自签名 X.509 证书（不依赖外部 `openssl`），并新增 `/api/frame`、`/api/frame.jpg` 与 `/api/status` 接口与自动识别 WLAN IP 输出地址。
+- 修改 `prototype_b/world/tangible-camera.js` 并重新打包 `prototype_b/living-world.html`（31,651,989 字节）：在摄像头设备下拉框新增「手机局域网画面」选项，拉取 `/api/frame.jpg` 并复用原有四角标定与背景差分抠图流程。
+- 2026-11-24 后续长宽比修正：修复手机竖屏/非 4:3 分辨率被硬拉伸到 `320×240` 的问题。在 `phone-cam.html` 中按 `videoWidth × videoHeight` 等比缩放到最长边 360px 传输并新增 90° 旋转按钮；在 `tangible-camera.js` 与 `hud.css` 中按收到的图像真实比例动态同步 `frameCanvas` 与 `#cam-preview` 尺寸，避免拉伸变形，并重新打包 `living-world.html`。
+- 2026-11-24 性能优化：修复实时投影卡顿。在 `world.js` 中缓存静态地形栅格 `baseOccupied`/`baseBlocked`/`baseHeights`，将实时剪影与 `inspectDraft` 改为增量局部更新（`setTransientBox` 与 `rebuildTerrain(false, draft)`），仅对路径真正经过剪影的小球局部重规划；在 `tangible-camera.js` 与 `serve.mjs` 中预计算单应性采样查找表（`rectLut`）、复用缓冲区、增加 `ETag`/`If-None-Match` 防重复解帧并在标定窗隐藏时跳过预览绘制；在 `phone-cam.html` 中适度压缩至最长边 `280px`、质量 `0.55`、约 8fps 传输，并重新打包 `living-world.html`。
+- 2026-11-24 语法修复：修复 `world.js` 第 165 行 `for(let col=minC;col<=maxC)` 缺少 `;col++` 导致的 ES module 运行报错，并改用 `node --input-type=module --check` 对全部 `.js`/`.mjs` 文件逐一检查通过，重新打包 `living-world.html`（31,657,592 字节）。
+- 2026-11-24 实体化瞬间冻结优化：解决建筑固化前后卡顿 1 秒以上的问题。在 `world.js` 中缓存 `baseCartGrid` 与 `baseMedicalGrid` 并改为按已占格向外扩散的 `buildCircleGrid` 与局部增量更新 `stampOccupiedBoundsIntoCircleGrid`（消除原 `cartGrid` 每次清空后的两千六百余万次循环重建）；为 `commitDraft` 新增增量地形提交 `commitTerrainForDraft`（避免全图重新光栅化旧建筑与重建所有静刚体）；预分配 6 个 `sunLightPool` 池化点光源，避免新增阳光中心时触发 Three.js 全场景着色器重编译；在 `tangible-input.js` 中将 `trySolidify` 候选检查收束至前 4 个模型 × 3 个位置偏移，并重新打包 `living-world.html`（31,663,802 字节）。
+- 2026-11-24 物品尺寸匹配与桌面静置记忆区：实测 `prototype_b/assets/models/` 全部 18 座 GLB 建筑的真实占地面积（`12.78` 至 `106.15` D²），重写 `homography.mjs` 的 `classifySilhouette` 按占地面积与长宽比优先匹配对应规格建筑（颜色与随机种子仅作微调，并将轮廓宽高上限放宽至 `15D`）；在 `tangible-camera.js` 中改为提取所有连通前景块，并在 `homography.mjs`（`matchesRememberedZone`、`filterNewCameraBlobs`）与 `tangible-input.js`（`rememberedZones`）中记住已固化物体的桌面区域（容许阴影微晃与 2.8 秒内的短时遮挡，确保不原地反复触发且能同时识别后续新放入的其他物体；点击「记下空桌面」时可一并重置记忆区），更新 `homography.test.mjs` 并重新打包 `living-world.html`（31,666,920 字节）。
+- 验证：全部 `.js`/`.mjs` 脚本经 ES module 语法检查通过；`node --test prototype_b/world/*.test.mjs` 23 项测试全部通过；纯 Node.js 自签名证书生成、`X509Certificate.verify` 验签及 `tls.createSecureContext` 加载通过；受沙盒网络端口限制，未在沙盒中完成真机手机与电脑端到端实测，需在用户本机刷新页面验证。
+
+### 2026-11-30 — 从 Prototype B 建立 Prototype C
+
+- AI（Codex）依据用户指示，从当前工作区的 `prototype_b/` 复制了 249 个文件到 `prototype_c/`，包括游戏与装置输入源码、模型及其导入资料、第三方库和许可证、测试、页面与开发说明。B 根目录的九个 ZIP 归档和一个演示视频仅保留在原位置。本次未修改 A、B 或 design diary。
+- AI 为 C 设置了独立的世界存档键、摄像头四角标定键和本地服务证书缓存目录，更新了世界、生活分析和手机摄像头页面的标题、服务启动提示、开发文档中的命令路径与模型注释，并在项目根 README 中加入 C 的运行方法。首版沿用 B 的玩法。
+- AI 在 C 目录重新打包了 `living-world.html` 和 `life-analysis.html`。C 的 23 项自动测试全部通过。使用临时 Chrome 配置离线打开世界，确认 WebGL 画布和世界载入完成，通过界面展开面板、暂停并保存，验证写入 C 的存档键。实体摄像头、手机推流及现场麦克风收音尚未实测。
+
+### 2026-11-30 — Prototype C 双屏聚落经营游戏
+
+- AI（Codex）依据团队指定的玩法方向与双屏布局，在 C 的副本内开发新游戏。新增 `world/colony.mjs` 负责居民自主劳动、物资运输、建筑寿命与翻修／拆解／建造、资源与生物生成、科技研究、物件图鉴、季节委托、移民和世界球短暂夺舍。`world/colony.test.mjs` 检查对局、输入边界和存档。每 900 秒一轮，玩家可带着同一聚落继续经营。
+- 新增 `world/colony-entry.js`、`colony.template.html`、`lenses.js`、`diorama.js` 与 `commons.js`。B 窗口拥有模拟和设备，A 复用同一场景。复用 Three.js 和已有居民住宅、工坊、花园模型；AI 实现岛屿、水面、资源、生物、角色动作、施工与仓储表现，以及固定全景、自主事件镜头和可操作的世界球镜头。
+- 新增 `world/console.js`、`console.css`，用于 B 屏的仓储、科技、居民统计、事件日志、投放、收集图鉴、设备标定和玩家输入。新增 `world/installation.js`、`installation-art.js`，对接麦克风、本机和手机摄像头，将频谱、桌面前景与群体状态绘制为三幅实时无文字作品。实体投放通过四角透视标定、空桌面差分和静置判定，临时障碍与持久生成物分别管理。
+- 更新 `prototype_c/world/build.mjs`、`prototype_c/world/README.md` 及根 README；重新生成 `prototype_c/living-world.html`，并保留历史生活快照读取页面的构建。A、B 原型和 design diary 均未作修改。
+- AI 核对了投影前景的局部占用图同时用于三维剪影和碰撞，合成环形物件保留中心孔洞。最终构建经过浏览器实际操作，检查了研究、投放、视角切换、夺舍抚摸、展示窗断开重连、刷新读档、轮末续局，以及保持 A 窗口开启时另开聚落。未截屏评定动效。
+- 同一初始种子 19 的完整轮次对照中，仅在公仓达标时交付得到 2/3 项委托和 6 位居民；在第 570 秒补建团团屋、第 600 秒生成矿脊后，得到 3/3 项委托，旅人茴香入住。29 项自动测试通过，其中 6 项针对新经营规则；实际展场双显示器、现场采集效果与观众游玩体验仍待团队布展确认。
+
+### 2026-11-30 — 小球与建筑比例和十五分钟单局节奏修订
+
+- AI（Codex）按用户指出的三维比例问题读取住宅、工坊、庭园 GLB 的变换和设施尺寸。在 C 的 colony.mjs、diorama.js、commons.js、lenses.js 中统一居民半径和建筑换算比例，调整矩形占地、通行、门口、床位和工位，接入可翻开的屋顶、与地面高度一致的探索镜头、持物步态、动作插值及触摸反馈。模型文件沿用团队原资产。
+- AI 在 colony.mjs、colony-entry.js 和 installation.js 中改为由玩家明确启动的一局。截止时间随存档保存，从开始到结局共 900 秒。六章的物资取舍、天气、旅人和两次阵风产生实际后果。开局的居民按采集优先项和生理需求决定工作，在附近物件出现、抚摸及突发声响时作出反应。已结算的游戏可以另开新局。旧存档保留已用时间，按新占地重新安排有冲突的位置。
+- AI 调整 console.js 和 console.css 的开局、界面状态、采集调度、投放、救援和结局记录；B 屏地图按统一比例绘制并拾取坐标。commons.js 将已交付的筹备物资具象呈现；新增 colony-audio.js 的简短反馈音与开关。更新 build.mjs、colony.test.mjs、根 README 及 C 开发说明，并重新生成 C 的离线入口。
+- 核对方式包括按真实 GLB 尺寸检查门、床、桌与居民，追踪实际居民的入屋路线、搬运、触摸反应、阵风以及分支结局；使用独立浏览器存档操作开局和双窗口、投放和读档，推进测试会话时钟检查游戏截止条件。未使用截图评价动画、审美或玩家体验。此项 AI 工作未涉及 design diary。
+- 最后调整了落点等待：地图上空间不足时立即反馈；实体物品遇到冲突时保留临时剪影，可挪到空地重新静置。用合成输入检查了拒绝后保持障碍、移动重试及成功后单次生成；用同一场地检查了投放预判不改变游戏状态。
+
+### 2026-11-30 — Prototype C 世界球尺度、居民动作和固定屋顶
+
+- AI（Codex）按用户的试玩反馈修改了 `prototype_c/world/colony.mjs`、`diorama.js` 和 `console.js`。世界球直径由 1.16 改为 0.72，居民直径为 0.64。碰撞和地图标记随之调整，三维模型的饰环和芽叶收小，探索时的移动也随之放缓。
+- AI 调整了居民起步、转弯和到达目标时的速度。空手及搬运基准速度分别从 3.25 和 2.65 调为 1.8 和 1.45。每位居民有独立的步速、步距、呼吸和眨眼节奏。步态随实际位移推进，抚摸、回望、搬运和劳动有各自的动作，章节倒计时不再触发集体提速。
+- AI 在 `diorama.js` 中将住宅原模型的拱顶和墙体按原位置合并为固定网格，在 `lenses.js` 中调整第一人称视线高度、第三人称跟随镜头的门口净空及展映窗的室内机位。更新了 C 开发说明、`colony.test.mjs` 的通行与步速检查，并重新打包 `prototype_c/living-world.html`。
+- AI 核对了住宅占用状态变化前后模型的变换、432 组探索镜头视线及八张床的过道视线。36 项自动测试通过，用五个不同种子模拟完整 900 秒经营，均能在玩家交付和接应后达成港湾结局。用独立的 Chrome 会话打开最终离线文件，核对开局、两种探索视角和双屏启动。本次未参与 design diary 写作。
+
+### 2026-11-30 — Prototype C 世界球在场景中的互动与旧设施核对
+
+- AI（Codex）根据试玩反馈修改了 `prototype_c/world/colony.mjs` 和 `colony.test.mjs`。世界球可以在触及范围内采集、鼓励指定居民、接应被困者，背着货物入仓或进工坊制样。玩家交还控制时，携带货物的世界球会自行寻路送仓。采集扣除现场存量，入仓增加公仓库存，制样消耗手中的一捆材料换取一份知识。建筑和实体物件的遮挡参与交互判定。
+- AI 在 `console.js`、`console.css` 和 `colony-entry.js` 接入探索视口的目标、动作选择、操作反馈、存档和声音。开局文字交代居民、首潮与风暴的时间。AI 在 `diorama.js`、`commons.js` 复用居民的物资模型和公仓货垛位置，表现世界球采集、背负和递交物资。重新打包了 `prototype_c/living-world.html`，更新根 README 与 C 开发说明。
+- AI 读取三份团队日志以核对意图，检查了当前章节、结局规则、B 和 C 的构建清单及模型文件。B 模型目录内的 29 个 GLB 均已原样复制，B 游戏启用的 18 种设施中，C 游戏目前使用小球之家、修理工坊和安静花园三种旧模型。此次未新增旧建筑，也未写作或修改 design diary。
+- 42 项自动检查通过。AI 使用独立的 Chrome 会话通过实际按键与点按操作走完采果入仓、拾木后进工坊制样，并核对两种探索视角、双屏启动、三维货物交接和放手后送仓。另以浏览器触摸输入检查点按与拖动，以模拟检查封仓、清障、夺舍到期、重复操作和读档。
+
+### 2026-12-01 — 撤回 AI 添加的抗汛剧情，复原观众与居民的关系
+
+- AI（Codex）先前自行引入抗汛六章、筹备指标和救灾结局。用户明确否定这一改编后，AI 核对了项目理念与团队的三份日志，并从 C 的运行规则、操作台、音效和场景中移除了该剧情。团队阐述的观众角色、世界球、居民自主性，以及《日记5》中抚摸可能产生相反影响的描述构成本次修订的依据。此次仅查阅了日志。
+- AI 修改 `prototype_c/world/colony.mjs`、`colony.test.mjs`。物件固化时不会直接向居民派发任务。附近居民根据自身状况回应抚摸，原有的搬运、休息、建造和拆解仍由它们进行。AI 把团队原有的严冬与供能巨碑设想接入十五分钟生活循环。取暖与作物再生受距离影响，现场更换滤料能减少后续排灰。季节结束时按本轮实际取暖、受寒和土地状况生成记录。供能切换条件、作用范围及数值是此次实现所作的原型选择。
+- AI 修改 `commons.js`、`diorama.js`、`lenses.js`、`build.mjs`，实际接入 B 的 v08 供能巨碑模型。三维呈现包含当地余温、积霜、沉降、居民取暖及不同的抚摸回应。修改 `console.js`、`console.css`、`colony-entry.js`、`colony-audio.js`，更新经营台读数、现场观察、输入、反馈音与保存。新版使用独立存档键，保留旧的本地数据。更新了根 README、C 开发说明和 C 的离线入口。
+
+### 2026-12-01 — Prototype C 的观众在场、十天时钟与光晕
+
+- 用户确定了观众靠近、放下实物、操控世界球和离开时的时间规则。AI（Codex）在 `prototype_c/world/exhibit-clock.mjs`、`colony-entry.js`、`colony.mjs` 和 `build.mjs` 中实现变速曲线、游戏日历、自动开场、双屏共用时钟、后台补算与存档迁移。游戏按十个世界日结算。最后的聚落可以留在大屏供人返回观看，新投物可以开始下一轮。
+- AI 将居民动作、世界球操控和夺舍时长与季节时间分开，处理了固定时间步的浮点误差。昼夜影响既有取暖需求，结尾依据居民的受寒和土地等实际记录生成。AI 调整了已有结尾记录中的时间单位。章节、巨碑和分支结局均沿用此前版本。
+- AI 在 `installation.js` 将桌面边缘前景的在场判定、物件第一次出现或移位、连续静置三秒后的固化分开。在 `console.js`、`console.css` 接入按钮模拟、接近和手动速度滑块、当下速度读数与结尾操作。在 `diorama.js`、`commons.js`、`lenses.js` 中让居民、世界球和随身物件随实际速度隐入云雾，大屏近景在快档关注设施和公仓物资。
+- AI 新增 `exhibit-clock.test.mjs`、`installation.test.mjs`，更新 `colony.test.mjs`、项目 README 和 C 开发说明，重新生成 `prototype_c/living-world.html`。C 的 59 项自动检查通过。在独立 Chrome 会话中打开打包文件，用可控时钟验证了全程无点击，现实第 479.9 秒仍在第十天，第 480 秒进入结尾，重开仍可回看。另验证了中途投物、滑块模式、世界球移动、雾晕过渡和下一轮。十个固定种子的无人模拟中，六局进入已有的「回家取暖的路」，四局进入「冬末的生活」。摄像头输入采用合成画面验证，尚未用展场实机测量。本轮没有参与 design diary 写作。
+- AI 也在打包版中实测了校准、记下空桌、投物和移走的完整流程。合成物件静置约 3.08 秒后生成一处矿脊，桌面视频恢复为空桌后，同一处矿脊仍存在并继续老化。检查期间观众侧大屏没有接收点击。另验证了中途刷新可以接续减速曲线和物件的剩余等待时间，以及旧版聚落读入后能够继续这一天。
+
+### 2026-12-01 — Prototype C 小球的行动随世界加速
+
+- 依据用户的试玩反馈，AI（Codex）修改了 `prototype_c/world/colony.mjs`。居民的起步、转向、搬运、采集、休息、劳动和自主世界球的送货都用展场时钟实际走过的游戏时间推进。沿变速曲线前进时，物理与寻路按每 0.1 动作秒分步更新。夺舍的 35 秒时限仍使用现实时间。新增的动作时钟可从旧存档中承接已有居民反应的时间戳。
+- 修改 `diorama.js`、`commons.js` 和 `console.js`，使球的姿势、眨眼、步态、劳动动画、工地碎屑和当前反应读数与模拟进度一致。更新 `build.mjs` 的离线模块映射、根 README 与 C 开发说明，重新生成 `prototype_c/living-world.html`。
+- 在 `colony.test.mjs` 增加不同倍率与中途打断变速的回归检查。C 的 61 项自动检查全部通过。用独立 Chrome 存档经打包版的速度滑块实测，同一居民在慢档 6 秒、12 倍档 0.5 秒、30 倍档 0.2 秒后，均从起点移开约 8.54 个地图单位，坐标、朝向和手中木料一致。自主世界球也在三档到达相同坐标。另以同一批十个种子跑完无人八分钟，六局进入「回家取暖的路」，四局进入「冬末的生活」。本轮没有参与 design diary 写作。
+
+### 2026-12-01 — Prototype C 严冬生存、巨碑供能与实体物块
+
+- AI（Codex）根据用户关于第八、九天的平衡目标，核对了原 C 的居民规则。旧版体力或饱腹归零仍可劳动。AI 在 `prototype_c/world/colony.mjs` 调整巨碑供暖、环境排灰、作物再生、授粉和居民休养。受寒、缺粮、落灰会累积身体负担，饮食、环境与住所影响恢复。按用户允许的坏结局方案，居民会暂停工作并可在恢复后回来，冬末按实际处境收尾。单座和多座供暖均按位置覆盖。每座都有独立的滤床，附近有矿脊时居民可真实采石、搬运、换滤料。余温、排灰、休养阈值及八单位的短途运石距离属于这次实现选择。
+- AI 在 `installation.js`、`installation.test.mjs` 增加实物样块登记。用摄像头采集团队所选物块的俯视轮廓和颜色，跨帧识别并在浏览器中保存模板。专用物块在可放位置只生成巨碑。AI 在 `console.js`、`colony-entry.js` 接入登记、模拟投放、读档和经营反馈，在 `diorama.js`、`lenses.js` 接入多座碑的场地影响、滤床、居民休养与维护动作。更新根 README、C 开发说明并打包 `prototype_c/living-world.html`。
+- AI 新增 `monolith.test.mjs`，覆盖专用物块确定性生成、占地冲突、多碑存档、各自的污染与滤床，以及十日经营对照。C 的 67 项自动检查全部通过。三组固定种子的展场对照中，原有单碑自动运行且缺少维护，十日末污染约 99%。两座持续供能时，首位居民于第八天后段至第九天初进入休养。单碑附近用一件普通物块形成矿脊，随后由居民自行换料，三局污染均约 24%，均为「冬末的生活」。另加普通住房与食物来源后，三局均有九位居民生活到冬末。
+- 在独立 Chrome 的打包版中，用合成视频验证了登记、移走样块、刷新后识别、旋转、冲突落点重试、生成第二座碑及普通物件生成果树。另核对双屏上三座碑的核心和局部覆盖。真实摄像头与展场光照尚未实测。本次没有参与 design diary 写作。
+
+### 2026-12-01 — Prototype C 居民获救、永久离世与展示屏左栏生命状态
+
+- 上一版把用户的“不一定全员死亡”实现为只能休养。这次 AI（Codex）按更正修改 `prototype_c/world/colony.mjs`，加入休养期间的个体生命值。饥饿、实际受冻、沉积落灰及本地未过滤的排气会造成持续损伤。改善饮食、供暖或空气后能够恢复。濒危线为 30%，持续损耗至零时居民永久离世。记录姓名、离世时刻、位置和主要死因。最后一位居民离世后，模拟在当时收尾。移民、夺舍、读档及结局记录已适配部分死亡与无人状态。
+- 停工的居民能就近食用可达且有存量的果树、菜圃或苔兽提供的食物，也可以从世界球接过一份真正运来的食物。根 README 和 C 开发说明已更新。
+- AI 修改 `installation-art.js`，在展示屏 A 左侧原有「居民群像」画布里给每只居民保留名位、生命弧、活动的细胞印记与状态文字，亡者保留静止断环。修改 `console.js`、`colony-entry.js`、`diorama.js`、`lenses.js` 以展示休养、濒危及好转，接入递食、离世记录和实际结局时刻。重打包 `prototype_c/living-world.html`。
+- 新增 `mortality.test.mjs`，整套 71 项自动检查通过。以同一份濒危存档对照，附近无食源的奶团会饿死，放入普通物件长成果树后，它能吃到果子、恢复工作并活过冬末。三组两碑常开、没有维护的完整模拟中，第九天结束都还有六位居民，第十天末分别有两位、零位、一位因污染离世。另用独立 Chrome 核对了双屏、递食、离世后读档、新一轮及不同尺寸下居民群像的画布布局。本次没有参与 design diary 写作。
+- 最终离线版中，直接读取 A 窗口左栏画布的绘制结果，核对了两位在世、部分离世和全员离世之间的变化，以及新局的旧印记清除。实际给濒危居民递食后，紧凑窗口画出「奶团·濒危↑」，宽窗口画出「濒危·好转」，生命弧随生命值增加而变长。整个验证过程无需操作 A 屏。
+
+### 2026-12-01 — 撤回展示屏左侧居民群像改版
+
+按用户确认的范围，AI（Codex）从改版前的源码记录恢复了 `prototype_c/world/installation-art.js` 的原版群像绘制函数。群像重新按居民在岛上的实际位置绘制，用细线连接相邻居民，以轮廓、脉动表现心情和精力。同步更正根 README 与 C 开发说明对左栏的描述，并重新生成 `prototype_c/living-world.html`。本次撤回仅涉及展示屏左侧群像。
+
+### 2026-12-01 — 摄像头画面明显变化时立即开始快速降速
+
+AI（Codex）按用户指定的触发条件修改了 `prototype_c/world/installation.js` 与 `colony-entry.js`。本机摄像头和手机视频共用整帧比较，首次达标的采样帧立即触发现有的一秒减速曲线。AI 为原型选取了 3% 的画面面积阈值，单像素变化使用 RGB 三个通道绝对差之和大于 80。物件轮廓的识别和三秒静置生成仍独立运行。同步更新 `console.js` 的原有时钟提示、根 README、C 开发说明及离线入口。
+
+在 `installation.test.mjs` 增加阈值边界、挥手与移除、静止小物件、摄像头首次连接和断流恢复的回归检查。C 的 76 项自动检查全部通过。用独立 Chrome 和合成摄像头画面验证，未标定时伸手就能开始减速，从每秒 30 个游戏分钟降到 1 个用时一秒。尚未用展场的实体摄像头标定这一灵敏度。
+
+### 2026-12-01 — 世界球操作提示
+
+AI（Codex）按用户反馈，将 Prototype C 中这项操作统一称为「操控世界球」。修改了 `console.js` 的按钮、读屏提示、倒计时和按键说明，以及 `colony.mjs` 的操作反馈，同步更新两份 README 和离线入口。经营台在手动调速及有人在场时的提示也改为说明摄像头画面明显变化即可快速降速。
+
+### 2026-12-01 — 局域网经营台、三维正交展映与聚落石界
+
+AI（Codex）修改了 Prototype C 的本地服务、浏览器入口与构建脚本。经营台和展示页可从不同设备直接打开；服务运行同一个聚落，保存游戏和时钟，通过事件流发送世界和传感器状态。离线入口沿用浏览器存档。新增 `play-session.mjs`、`lan-exhibit.mjs`、`lan-control.js`、`lan-display.js` 及相关回归检查，更新了源码说明、项目首页和离线包。AI 在主机上启动局域网服务，在隔离的测试服务上用两个独立 Chrome 会话检查共享操控和展示页单独运行。
+
+AI 修改了 `lenses.js` 和 `diorama.js`。根据用户要求，展示全景从斜上方以正交相机拍摄三维模型，展示特写也使用正交投影。取景覆盖可玩区和建筑高度，展示镜头使用连续地面。新增 `field-boundary.js`，沿移动和投放共用的 40 × 32 范围，在地面外缘铺设一圈矮石。经营台地图和落点提示对应这条界线。AI 用世界球实际的移动与投放指令检验了四边限制。
+
+AI 在 `diorama.js` 将地表改为不规则草色和裸土斑块，生成带折面的短草簇。建筑占地清除杂草，界外野草逐渐增密，地表仍按巨碑的热场、霜雪和污染着色。已在横屏和竖屏的实际浏览器画面中检查草地、石界、建筑立面和左栏，并查看冬末高污染场景。81 项自动检查通过。局域网验证使用主机的 WLAN 地址和两个独立浏览器会话，未使用另一台实体设备。正式服务与验证用的聚落分别保存。
+
+### 2026-12-01 — 展映中暂停、继续与重新开局
+
+AI（Codex）在经营台日期下方加入暂停、继续与重新开局按钮。更新会话时钟、局域网事件流、摄像头静置计时、展示渲染及离线包，使各设备接收同一个暂停状态，新局从第一天开始。重新开局前沿用确认提示，并拒绝带上一局编号的过期指令。部署时保存了正在运行的聚落并沿用原有局号与服务地址。测试使用独立会话，验证了暂停时日期保持不动、继续后推进、暂停中重开和旧请求处理，并核对了手机推流和桌面标定的操作说明。
+
+### 2026-12-01 — 原型归档
+
+AI（Codex）按团队要求，将工作区已有的 Prototype B、Prototype C、项目 README 和 AI 使用声明一并整理为 Git 提交。提交前运行了 Prototype C 的全部 81 项自动检查，全部通过。

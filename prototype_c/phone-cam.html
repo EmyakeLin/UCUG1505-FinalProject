@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Prototype C · 小球世界 · 手机桌面摄像头</title>
+<style>
+:root{--bg:#eef2e6;--paper:#faf7ed;--ink:#34463a;--muted:#6b766b;--accent:#49674d;--warn:#b66c59;--line:#d4dccb}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;min-height:100dvh;background:var(--bg);color:var(--ink);font:15px/1.5 "Microsoft YaHei",system-ui,sans-serif}
+.wrap{max-width:480px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:14px;box-shadow:0 6px 24px #30422c12}
+h1{margin:0;font-size:18px}
+.sub{margin:4px 0 0;font-size:12px;color:var(--muted)}
+.stage{position:relative;border-radius:16px;overflow:hidden;background:#263029;display:flex;align-items:center;justify-content:center;min-height:180px;max-height:46dvh}
+video{max-width:100%;max-height:46dvh;width:auto;height:auto;display:block}
+.badge{position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:999px;background:rgba(38,48,41,.78);color:#fffdf5;font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#9aa89c}
+.dot.live{background:#7be088;box-shadow:0 0 8px #7be088}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button,label.btn{min-height:48px;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink);font:inherit;font-weight:600;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:8px 12px}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fffdf5}
+button.stop{background:var(--warn);border-color:var(--warn);color:#fffdf5}
+button:disabled{opacity:.45}
+.hint{font-size:12px;color:var(--muted);margin:0;word-break:break-word}
+.warn-box{background:#fbeae4;border:1px solid #e2b8aa;color:#7a3e2e;border-radius:14px;padding:10px 12px;font-size:12px;display:none}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<main class="wrap">
+ <section class="card">
+  <h1>手机桌面摄像头</h1>
+  <p class="sub">把手机架在桌边拍白纸或椅子座面，画面会实时传给电脑上的小球世界。</p>
+ </section>
+
+ <div id="ctx-warn" class="warn-box"></div>
+
+ <section class="card">
+  <div class="stage">
+   <video id="video" autoplay playsinline muted></video>
+   <div class="badge"><span id="dot" class="dot"></span><span id="status">未开启摄像头</span></div>
+  </div>
+ </section>
+
+ <section class="card" style="display:flex;flex-direction:column;gap:10px">
+  <div class="grid">
+   <button id="toggle-cam" class="primary">开启并传输</button>
+   <button id="flip-cam">切换前后摄</button>
+  </div>
+  <button id="rotate-cam">旋转画面 90°（当前 0°）</button>
+  <label class="btn" for="snap-fallback">备用：拍照传单帧（若浏览器禁止实时流）</label>
+  <input id="snap-fallback" type="file" accept="image/*" capture="environment">
+  <p id="stats" class="hint">发送地址：当前局域网服务 · 分辨率 320×240</p>
+ </section>
+</main>
+
+<script>
+const video = document.getElementById('video');
+const toggleBtn = document.getElementById('toggle-cam');
+const flipBtn = document.getElementById('flip-cam');
+const rotateBtn = document.getElementById('rotate-cam');
+const snapInput = document.getElementById('snap-fallback');
+const statusEl = document.getElementById('status');
+const statsEl = document.getElementById('stats');
+const dotEl = document.getElementById('dot');
+const ctxWarn = document.getElementById('ctx-warn');
+
+const canvas = document.createElement('canvas');
+canvas.width = 320;
+canvas.height = 240;
+const ctx = canvas.getContext('2d');
+
+let stream = null;
+let streaming = false;
+let facingMode = 'environment';
+let rotationDeg = 0;
+let sentCount = 0;
+let fpsWindowStart = performance.now();
+let fpsCount = 0;
+
+if (!window.isSecureContext) {
+ ctxWarn.style.display = 'block';
+ ctxWarn.textContent = '当前不是 HTTPS 安全连接，手机浏览器会阻止调用实时摄像头。请改用终端给出的 https:// 链接打开（遇到安全提示点「高级 → 继续前往」）。';
+}
+
+function setStatus(text, live = false) {
+ statusEl.textContent = text;
+ dotEl.classList.toggle('live', live);
+}
+
+async function sendBlob(blob) {
+ if (!blob) return;
+ const res = await fetch('/api/frame', {
+  method: 'POST',
+  headers: {'Content-Type': 'image/jpeg'},
+  body: blob
+ });
+ if (!res.ok) throw new Error('HTTP ' + res.status);
+ sentCount++;
+ fpsCount++;
+ const now = performance.now();
+ if (now - fpsWindowStart >= 1000) {
+  const fps = (fpsCount * 1000 / (now - fpsWindowStart)).toFixed(1);
+  statsEl.textContent = `实时传输中 · ${fps} fps · ${canvas.width}×${canvas.height} · 已传 ${sentCount} 帧`;
+  fpsWindowStart = now;
+  fpsCount = 0;
+ }
+}
+
+function drawRotatedSource(src, sw, sh) {
+ if (!sw || !sh) return false;
+ const scale = 280 / Math.max(sw, sh);
+ const rw = Math.max(2, Math.round(sw * scale));
+ const rh = Math.max(2, Math.round(sh * scale));
+ const quarterTurns = (rotationDeg / 90) % 4;
+ const outW = quarterTurns % 2 === 1 ? rh : rw;
+ const outH = quarterTurns % 2 === 1 ? rw : rh;
+ if (canvas.width !== outW || canvas.height !== outH) {
+  canvas.width = outW;
+  canvas.height = outH;
+ }
+ ctx.save();
+ ctx.translate(outW / 2, outH / 2);
+ ctx.rotate(quarterTurns * Math.PI / 2);
+ ctx.drawImage(src, -rw / 2, -rh / 2, rw, rh);
+ ctx.restore();
+ return true;
+}
+
+function captureBlob() {
+ return new Promise(resolve => {
+  if (!drawRotatedSource(video, video.videoWidth, video.videoHeight)) {
+   resolve(null);
+   return;
+  }
+  canvas.toBlob(resolve, 'image/jpeg', 0.55);
+ });
+}
+
+async function pumpLoop() {
+ while (streaming && stream) {
+  const started = performance.now();
+  try {
+   if (video.readyState >= 2) {
+    const blob = await captureBlob();
+    await sendBlob(blob);
+    setStatus('传输中', true);
+   }
+  } catch (err) {
+   setStatus('连接中断，重试中…', false);
+  }
+  const wait = Math.max(40, 125 - (performance.now() - started));
+  await new Promise(r => setTimeout(r, wait));
+ }
+}
+
+async function startCamera() {
+ if (!navigator.mediaDevices?.getUserMedia) {
+  setStatus('浏览器限制实时摄像头，请用 HTTPS 或下方拍照补传', false);
+  return;
+ }
+ try {
+  stream = await navigator.mediaDevices.getUserMedia({
+   video: {facingMode: {ideal: facingMode}, width: {ideal: 640}, height: {ideal: 480}},
+   audio: false
+  });
+  video.srcObject = stream;
+  await video.play();
+  streaming = true;
+  toggleBtn.textContent = '停止传输';
+  toggleBtn.className = 'stop';
+  setStatus('正在传输', true);
+  fpsWindowStart = performance.now();
+  fpsCount = 0;
+  pumpLoop();
+ } catch (err) {
+  setStatus('无法开启摄像头：' + (err?.message || '请允许权限'), false);
+ }
+}
+
+function stopCamera() {
+ streaming = false;
+ if (stream) {
+  for (const track of stream.getTracks()) track.stop();
+  stream = null;
+ }
+ video.srcObject = null;
+ toggleBtn.textContent = '开启并传输';
+ toggleBtn.className = 'primary';
+ setStatus('已停止', false);
+}
+
+toggleBtn.addEventListener('click', () => {
+ if (streaming) stopCamera();
+ else startCamera();
+});
+
+flipBtn.addEventListener('click', async () => {
+ facingMode = facingMode === 'environment' ? 'user' : 'environment';
+ if (streaming) {
+  stopCamera();
+  await startCamera();
+ } else {
+  statsEl.textContent = '已切换为：' + (facingMode === 'environment' ? '后置摄像头' : '前置摄像头');
+ }
+});
+
+rotateBtn.addEventListener('click', () => {
+ rotationDeg = (rotationDeg + 90) % 360;
+ rotateBtn.textContent = `旋转画面 90°（当前 ${rotationDeg}°）`;
+});
+
+snapInput.addEventListener('change', async () => {
+ const file = snapInput.files?.[0];
+ if (!file) return;
+ const img = new Image();
+ img.onload = async () => {
+  drawRotatedSource(img, img.naturalWidth || img.width, img.naturalHeight || img.height);
+  canvas.toBlob(async blob => {
+   try {
+    await sendBlob(blob);
+    setStatus('单帧已上传', true);
+   } catch (err) {
+    setStatus('上传失败：' + err.message, false);
+   }
+  }, 'image/jpeg', 0.72);
+  URL.revokeObjectURL(img.src);
+ };
+ img.src = URL.createObjectURL(file);
+});
+</script>
+</body>
+</html>
